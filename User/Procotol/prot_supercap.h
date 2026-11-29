@@ -14,6 +14,24 @@
 
 /* ==================== 宏定义 ==================== */
 
+/** @brief 板卡角色定义：超电功控板（发送 0x100 遥测帧）。 */
+#define SUPERCAP_BOARD_POWER_CTRL (0U)
+/** @brief 板卡角色定义：底盘板/测试架（接收并解码 0x100 遥测帧）。 */
+#define SUPERCAP_BOARD_CHASSIS (1U)
+
+/**
+ * @brief 当前工程板卡角色选择（功控板设为 SUPERCAP_BOARD_POWER_CTRL，底盘板设为 SUPERCAP_BOARD_CHASSIS）。
+ * @note 允许通过编译器预定义宏覆盖，默认在超电功控板工程中配置为功控板。
+ */
+#ifndef SUPERCAP_BOARD_ROLE
+#define SUPERCAP_BOARD_ROLE SUPERCAP_BOARD_POWER_CTRL
+#endif
+
+#if (SUPERCAP_BOARD_ROLE != SUPERCAP_BOARD_POWER_CTRL) \
+    && (SUPERCAP_BOARD_ROLE != SUPERCAP_BOARD_CHASSIS)
+#error "SUPERCAP_BOARD_ROLE must be SUPERCAP_BOARD_POWER_CTRL or SUPERCAP_BOARD_CHASSIS"
+#endif
+
 /** @brief 协议约定的标准帧 ID。 */
 #define SUPERCAP_CAN_TX_ID (0x100U)
 /** @brief 遥测帧固定长度，单位字节。 */
@@ -86,6 +104,15 @@ typedef struct
     float discharge_power_max_w; /**< 当前最大可放电功率，单位 W，范围 0～1023 W。 */
 } SupercapCanRxData_t;
 
+#if (SUPERCAP_BOARD_ROLE == SUPERCAP_BOARD_POWER_CTRL)
+/* ==================== 全局函数声明 ==================== */
+
+/**
+ * @brief 直接读取故障字、芯片温度档位、重启次数与反馈，打包 0x100 遥测并经 FDCAN2 发送。
+ * @pre 仅由 Timer A 的 1 ms 回调调用，FDCAN2 已启动；未入队时舍弃本帧，不重试。
+ */
+void SupercapCan_Send1ms(void);
+#elif (SUPERCAP_BOARD_ROLE == SUPERCAP_BOARD_CHASSIS)
 /* ==================== 外部变量声明 ==================== */
 
 /** @brief 底盘侧最近一次解码的遥测数据。 */
@@ -94,17 +121,12 @@ extern SupercapCanRxData_t g_supercap_can_rx;
 /* ==================== 全局函数声明 ==================== */
 
 /**
- * @brief 直接读取故障字、芯片温度档位、重启次数与反馈，打包 0x100 遥测并经 FDCAN2 发送。
- * @pre 仅由 Timer A 的 1 ms 回调调用，FDCAN2 已启动；未入队时舍弃本帧，不重试。
- */
-void SupercapCan_Send1ms(void);
-
-/**
  * @brief 底盘侧解码 0x100 超电遥测，忽略不匹配的 ID 或空指针。
  * @param[in] rx_id 接收到的标准 CAN 帧 ID。
  * @param[in] data 指向 8 字节的遥测帧数据，不保留指针。
  * @pre 调用方已确认帧长为 8 字节。
  */
 void SupercapCan_RxCallback(uint32_t rx_id, const uint8_t *data);
+#endif
 
 #endif /* SUPERCAP_PROT_SUPERCAP_H */
